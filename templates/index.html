@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f3ea">
+    <title>Grandma's Voicemail</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Grandma's Voicemail home">
+        <span class="brand-mark" aria-hidden="true">g</span>
+        <span>Grandma's Voicemail</span>
+      </a>
+      <span class="header-note">A little closer, even from far away</span>
+    </header>
+
+    <main>
+      <section class="intro">
+        <p class="eyebrow">KEEP THE LITTLE THINGS CLOSE</p>
+        <h1>Love sounds like<br><em>“I thought of you.”</em></h1>
+        <p class="intro-copy">
+          Share a voice note, make it feel at home in another language, and
+          keep track of the moments that bring you closer.
+        </p>
+      </section>
+
+      <div class="workspace">
+        <section class="card relay-card" aria-labelledby="relay-title">
+          <div class="card-heading">
+            <span class="step-badge">01</span>
+            <div>
+              <p class="eyebrow">ASYNC CODE-SWITCHED RELAY</p>
+              <h2 id="relay-title">Send a voice note</h2>
+            </div>
+          </div>
+          <p class="muted">
+            Your words, carried warmly into a family member's language.
+          </p>
+          <form id="relay-form">
+            <label class="field-label" for="voice-note">Voice note</label>
+            <input id="voice-note" name="voice_note" type="file" accept="audio/*" required>
+
+            <div class="field-row">
+              <label>
+                <span class="field-label">I’m speaking</span>
+                <select name="source_language">
+                  <option value="hi-IN">Hindi / Hinglish</option>
+                  <option value="en-IN">English</option>
+                </select>
+              </label>
+              <label>
+                <span class="field-label">Send it in</span>
+                <select name="target_language" required>
+                  <option value="hi-IN">Hindi</option>
+                  <option value="gu-IN">Gujarati</option>
+                  <option value="ta-IN">Tamil</option>
+                  <option value="te-IN">Telugu</option>
+                  <option value="bn-IN">Bengali</option>
+                </select>
+              </label>
+            </div>
+            <button class="button button-primary" type="submit">Prepare my message</button>
+            <p id="relay-status" class="status" role="status" aria-live="polite">
+              Relay processing is coming in Phase 2.
+            </p>
+          </form>
+        </section>
+
+        <section class="card ledger-card" aria-labelledby="ledger-title">
+          <div class="card-heading">
+            <span class="step-badge step-badge-green">02</span>
+            <div>
+              <p class="eyebrow">WARMTH LEDGER</p>
+              <h2 id="ledger-title">Moments that mattered</h2>
+            </div>
+          </div>
+          <p class="muted">
+            Not a streak. Just the small signs that you showed up for each other.
+          </p>
+          <div id="ledger-content" class="ledger-content" aria-live="polite">
+            <p class="muted">Loading your moments…</p>
+          </div>
+          <p class="phase-note">The reply hook and relationship signals are coming in later phases.</p>
+        </section>
+
+        <section class="card prompts-card" aria-labelledby="prompts-title">
+          <div class="card-heading">
+            <span class="step-badge step-badge-gold">03</span>
+            <div>
+              <p class="eyebrow">AMBIENT CALL PROMPTS</p>
+              <h2 id="prompts-title">A reason to reach out</h2>
+            </div>
+          </div>
+          <p class="muted">
+            Little everyday moments can make a lovely start to a conversation.
+          </p>
+          <p class="phase-note">Prompt ideas arrive in Phase 5.</p>
+        </section>
+      </div>
+    </main>
+
+    <footer>
+      <p>More warmth, never more pressure.</p>
+    </footer>
+  </body>
+</html>
