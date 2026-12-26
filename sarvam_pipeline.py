@@ -1,12 +1,15 @@
 import base64
 import io
 import json
+import re
 import wave
 from datetime import datetime, timezone
 from pathlib import Path
 
+import httpx
 from dotenv import dotenv_values
 from sarvamai import SarvamAI
+from sarvamai.core.api_error import ApiError
 
 
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -17,6 +20,7 @@ TTS_SPEAKERS = {
     "Male": "shubh_hi_customer",
     "Female": "aparna_hi_customer",
 }
+WORD_PATTERN = re.compile(r"[\w]+(?:['’][\w]+)*", re.UNICODE)
 
 
 class RelayProcessingError(RuntimeError):
@@ -72,6 +76,184 @@ def _write_run_log(path: Path, record: dict) -> None:
     path.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _terminal_punctuation(text: str) -> bool:
+    return bool(re.search(r"[.!?…][\"'’”)\]]*\s*$", text))
+
+
+def _stitch_transcripts(transcripts: list[str]) -> str:
+    stitched = ""
+    for transcript in transcripts:
+        next_text = transcript.strip()
+        if not next_text:
+            continue
+        if not stitched:
+            stitched = next_text
+            continue
+
+        left_tokens = list(WORD_PATTERN.finditer(stitched))
+        right_tokens = list(WORD_PATTERN.finditer(next_text))
+        overlap = 0
+        max_overlap = min(len(left_tokens), len(right_tokens))
+        for size in range(max_overlap, 0, -1):
+            left_overlap = left_tokens[-size:]
+            right_overlap = right_tokens[:size]
+            if not all(
+                left.group().casefold() == right.group().casefold()
+                for left, right in zip(left_overlap, right_overlap)
+            ):
+                continue
+            if size == 1:
+                # A lone repeated word may be intentional; require a punctuated seam.
+                left_tail = stitched[left_overlap[-1].end():]
+                right_tail = next_text[right_overlap[-1].end():]
+                if not (
+                    _terminal_punctuation(left_tail)
+                    and re.match(r"^\s*[.!?…]", right_tail)
+                ):
+                    continue
+            overlap = size
+            break
+
+        if not overlap:
+            stitched = f"{stitched.rstrip()} {next_text}"
+            continue
+
+        left_end = left_tokens[-1].end()
+        right_end = right_tokens[overlap - 1].end()
+        right_tail = next_text[right_end:]
+        duplicate_punctuation = re.match(r"^\s*([,;:.!?…]+)", right_tail)
+        if duplicate_punctuation:
+            if not _terminal_punctuation(stitched[left_end:]):
+                stitched = f"{stitched.rstrip()}{duplicate_punctuation.group(1)}"
+            right_tail = right_tail[duplicate_punctuation.end():]
+        remainder = right_tail.lstrip()
+        if remainder:
+            stitched = f"{stitched.rstrip()} {remainder}"
+    return stitched
+
+
+def _voice_cloning_settings(speaker_gender: str) -> tuple[bool, str | None]:
+    settings = dotenv_values(ENV_PATH)
+    enabled_value = settings.get("SARVAM_VOICE_CLONING_ENABLED") or ""
+    enabled = enabled_value.strip().casefold() == "true"
+    configured_voice_id = settings.get(f"SARVAM_{speaker_gender.upper()}_VOICE_ID", "")
+    configured_voice_id = configured_voice_id.strip() if configured_voice_id else ""
+    return enabled, configured_voice_id or None
+
+
+def _safe_error_details(error: Exception) -> str:
+    if isinstance(error, ApiError):
+        details = ["ApiError"]
+        if error.status_code is not None:
+            details.append(f"HTTP {error.status_code}")
+        body = error.body
+        if isinstance(body, dict):
+            error_body = body.get("error", body)
+            code = error_body.get("code") if isinstance(error_body, dict) else None
+            if isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", code):
+                details.append(f"code={code}")
+        if len(details) > 1:
+            return f"{details[0]} ({', '.join(details[1:])})"
+        return details[0]
+    if isinstance(error, httpx.HTTPError):
+        return f"{type(error).__name__}"
+    return type(error).__name__
+
+
+def _configured_clone_voice(
+    client: SarvamAI, speaker_gender: str, voice_id: str
+) -> tuple[str | None, str | None]:
+    try:
+        response = client.voice_cloning.list_voices(
+            gender=speaker_gender.casefold(),
+            limit=200,
+        )
+    except (ApiError, httpx.HTTPError) as exc:
+        return None, f"voice_library_check_failed: {_safe_error_details(exc)}"
+
+    for voice in response.data.voices:
+        if (
+            voice.id == voice_id
+            and voice.status.casefold() == "active"
+            and voice.source.casefold() == "cloned"
+            and (voice.gender or "").casefold() == speaker_gender.casefold()
+        ):
+            return voice_id, None
+    return None, "configured_voice_not_active_or_gender_mismatched"
+
+
+def _synthesize_audio(
+    client: SarvamAI,
+    text: str,
+    *,
+    target_language: str,
+    speaker_gender: str,
+    voice_cloning_config: tuple[bool, str | None] | None = None,
+) -> tuple[bytes, dict[str, object]]:
+    speaker = TTS_SPEAKERS[speaker_gender]
+    if voice_cloning_config is None:
+        cloning_enabled, configured_voice_id = _voice_cloning_settings(speaker_gender)
+    else:
+        cloning_enabled, configured_voice_id = voice_cloning_config
+    voice_info: dict[str, object] = {
+        "tts_voice_type": "standard",
+        "tts_speaker": speaker,
+        "voice_cloning_enabled": cloning_enabled,
+        "voice_cloning_voice_id_configured": bool(configured_voice_id),
+        "voice_cloning_used": False,
+        "voice_cloning_fallback_reason": None,
+    }
+
+    if not cloning_enabled:
+        voice_info["voice_cloning_fallback_reason"] = "disabled"
+    elif not configured_voice_id:
+        voice_info["voice_cloning_fallback_reason"] = "no_configured_voice_id"
+    else:
+        voice_id, fallback_reason = _configured_clone_voice(
+            client,
+            speaker_gender,
+            configured_voice_id,
+        )
+        if voice_id is None:
+            voice_info["voice_cloning_fallback_reason"] = fallback_reason
+        else:
+            try:
+                cloned_speech = client.voice_cloning.convert(
+                    text=text,
+                    voice_id=voice_id,
+                    language_code=target_language,
+                    output_audio_codec="wav",
+                )
+            except (ApiError, httpx.HTTPError) as exc:
+                voice_info["voice_cloning_fallback_reason"] = (
+                    f"clone_request_failed: {_safe_error_details(exc)}"
+                )
+            else:
+                if not cloned_speech.audio_b64:
+                    raise RelayProcessingError(
+                        "Voice-cloning response contained no audio."
+                    )
+                voice_info["tts_voice_type"] = "cloned"
+                voice_info["tts_model"] = "instant-voice-cloning"
+                voice_info["tts_speaker"] = None
+                voice_info["voice_cloning_used"] = True
+                return (
+                    base64.b64decode(cloned_speech.audio_b64, validate=True),
+                    voice_info,
+                )
+
+    speech = client.text_to_speech.convert(
+        text=text,
+        language_code=target_language,
+        model="bulbul:v4-flash",
+        speaker=speaker,
+        output_audio_codec="wav",
+    )
+    if not speech.audios:
+        raise RelayProcessingError("Text-to-speech response contained no audio.")
+    return base64.b64decode(speech.audios[0], validate=True), voice_info
+
+
 def run_relay(
     audio_bytes: bytes,
     *,
@@ -79,6 +261,7 @@ def run_relay(
     source_language: str,
     target_language: str,
     speaker_gender: str,
+    voice_cloning_config: tuple[bool, str | None] | None = None,
 ) -> dict[str, str]:
     speaker_gender = normalize_speaker_gender(speaker_gender)
     if target_language != "hi-IN":
@@ -135,7 +318,7 @@ def run_relay(
                 }
             )
 
-        transcript = " ".join(part for part in transcripts if part)
+        transcript = _stitch_transcripts(transcripts)
         record["transcript"] = transcript
 
         translation = client.text.translate(
@@ -149,27 +332,21 @@ def run_relay(
         translated_text = translation.translated_text
         record["translated_text"] = translated_text
 
-        speech = client.text_to_speech.convert(
-            text=translated_text,
-            language_code=target_language,
-            model="bulbul:v4-flash",
-            speaker=TTS_SPEAKERS[speaker_gender],
-            output_audio_codec="wav",
+        output_bytes, voice_info = _synthesize_audio(
+            client,
+            translated_text,
+            target_language=target_language,
+            speaker_gender=speaker_gender,
+            voice_cloning_config=voice_cloning_config,
         )
-        if not speech.audios:
-            raise RelayProcessingError("Text-to-speech response contained no audio.")
-
-        output_bytes = base64.b64decode(speech.audios[0], validate=True)
+        record.update(voice_info)
         with wave.open(io.BytesIO(output_bytes), "rb") as output:
             record["output_duration_seconds"] = output.getnframes() / output.getframerate()
         audio_path.write_bytes(output_bytes)
         record["output_audio_path"] = str(audio_path)
         record["status"] = "completed"
     except Exception as exc:
-        key = dotenv_values(ENV_PATH).get("SARVAM_API_KEY", "")
-        message = str(exc)
-        if key:
-            message = message.replace(key, "[REDACTED]")
+        message = _safe_error_details(exc)
         record["status"] = "failed"
         record["error"] = f"{type(exc).__name__}: {message}"
         _write_run_log(log_path, record)
