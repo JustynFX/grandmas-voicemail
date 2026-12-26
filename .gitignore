@@ -3,3 +3,4 @@ __pycache__/
 *.wav
 *.mp3
 node_modules/
+data/run_*.json
