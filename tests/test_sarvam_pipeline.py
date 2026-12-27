@@ -1,4 +1,5 @@
 import base64
+import os
 import tempfile
 import unittest
 import wave
@@ -303,6 +304,36 @@ class VoiceSynthesisTests(unittest.TestCase):
 
 
 class RelayRouteSmokeTests(unittest.TestCase):
+    def test_bind_port_uses_valid_environment_port_and_safe_fallback(self):
+        with patch.dict(os.environ, {"PORT": "4321"}, clear=False):
+            self.assertEqual(app.get_bind_port(), 4321)
+        with patch.dict(os.environ, {"PORT": "invalid"}, clear=False):
+            self.assertEqual(app.get_bind_port(), 8000)
+        with patch.dict(os.environ, {"PORT": "70000"}, clear=False):
+            self.assertEqual(app.get_bind_port(), 8000)
+
+    def test_brand_and_health_routes(self):
+        with TestClient(app.app) as client:
+            home = client.get("/")
+            health = client.get("/health")
+            favicon = client.get("/favicon.ico")
+            ledger = client.get("/api/ledger")
+            share = client.get("/share/test-interaction")
+
+        self.assertEqual(home.status_code, 200)
+        self.assertIn(b"/favicon.ico", home.content)
+        self.assertIn(b"/static/logo.png", home.content)
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.json(), {"status": "ok"})
+        self.assertEqual(favicon.status_code, 200)
+        self.assertEqual(favicon.headers["content-type"], "image/x-icon")
+        self.assertTrue(favicon.content.startswith(b"\x00\x00\x01\x00"))
+        self.assertEqual(ledger.status_code, 200)
+        self.assertIn("entries", ledger.json())
+        self.assertEqual(share.status_code, 200)
+        self.assertIn(b"/favicon.ico", share.content)
+        self.assertIn(b"/static/logo.png", share.content)
+
     def test_relay_normalizes_gender_and_reaches_pipeline(self):
         with TestClient(app.app) as client:
             with patch(

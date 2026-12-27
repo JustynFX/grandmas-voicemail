@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -23,6 +24,15 @@ app = FastAPI(title="Grandma's Voicemail")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
+def get_bind_port() -> int:
+    raw_port = os.getenv("PORT", "8000")
+    try:
+        port = int(raw_port)
+    except ValueError:
+        return 8000
+    return port if 1 <= port <= 65535 else 8000
+
+
 class ReplyRequest(BaseModel):
     interaction_id: str = Field(min_length=1)
     reply: str = Field(min_length=1)
@@ -31,6 +41,24 @@ class ReplyRequest(BaseModel):
 @app.get("/")
 async def home() -> FileResponse:
     return FileResponse(TEMPLATES_DIR / "index.html")
+
+
+@app.get("/favicon.ico")
+async def favicon() -> FileResponse:
+    favicon_path = STATIC_DIR / "favicon.ico"
+    if not favicon_path.is_file():
+        raise HTTPException(status_code=404, detail="Favicon not found.")
+    return FileResponse(favicon_path, media_type="image/x-icon")
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/share/{interaction_id}")
+async def share(interaction_id: str) -> FileResponse:
+    return FileResponse(TEMPLATES_DIR / "share.html")
 
 
 @app.post("/api/relay")
@@ -83,4 +111,4 @@ async def get_ledger() -> dict:
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=get_bind_port())
