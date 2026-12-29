@@ -443,9 +443,11 @@ async function loadLedger() {
   }
 }
 
+const VISIBLE_PROMPT_COUNT = 2;
+
 function renderAmbientPrompts(prompts = window.AMBIENT_PROMPTS) {
   ambientPrompts.replaceChildren();
-  for (const prompt of prompts) {
+  for (const prompt of prompts.slice(0, VISIBLE_PROMPT_COUNT)) {
     const button = document.createElement("button");
     button.className = "prompt-button";
     button.type = "button";
@@ -470,18 +472,24 @@ shufflePromptsButton.addEventListener("click", () => {
   const previousIds = Array.from(ambientPrompts.children, (button) => (
     button.dataset.promptId
   ));
-  const prompts = promptSeed
+  let prompts = promptSeed
     ? window.seededAmbientPromptOrder(
       `${promptSeed}:${promptShuffleRound}`,
       previousIds,
     )
     : window.randomAmbientPromptOrder(previousIds);
+  if (!promptSeed) {
+    const freshPrompts = prompts.filter((prompt) => !previousIds.includes(prompt.id));
+    if (freshPrompts.length >= VISIBLE_PROMPT_COUNT) {
+      prompts = freshPrompts;
+    }
+  }
   renderAmbientPrompts(prompts);
   setStatus(
     promptStatus,
     promptSeed
-      ? `Prompt order shuffled. Seed: ${promptSeed}.`
-      : "Prompt order shuffled.",
+      ? `Showing 2 fresh starters. Seed: ${promptSeed}.`
+      : "Showing 2 fresh starters.",
   );
 });
 

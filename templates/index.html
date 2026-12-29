@@ -44,40 +44,47 @@
             Say it naturally in English or Hinglish. They hear it warmly in their own language.
           </p>
           <form id="relay-form">
-            <div>
+            <div class="field-group">
               <label class="field-label" for="contact-name">Who are you sending this to?</label>
               <input id="contact-name" name="contact_name" type="text" maxlength="80" value="Mom" required>
               <div id="contact-hint" class="contact-hint" role="status" aria-live="polite" hidden></div>
             </div>
-            <div>
-              <span class="field-label">Voice note</span>
+
+            <div class="voice-panel">
+              <div class="voice-panel-header">
+                <span class="field-label">Voice note</span>
+                <p id="recording-status" class="status" role="status" aria-live="polite">
+                  Record or upload a WAV
+                </p>
+              </div>
               <div class="recording-controls">
                 <button id="record-button" class="button-secondary" type="button">Record</button>
                 <button id="stop-button" class="button-secondary" type="button" disabled>Stop</button>
                 <button id="preview-button" class="button-secondary" type="button" disabled>Preview</button>
               </div>
               <audio id="recording-preview" class="recording-preview" controls hidden></audio>
-              <p id="recording-status" class="status" role="status" aria-live="polite">
-                Record a note, or upload a WAV file.
-              </p>
-              <label class="field-label" for="voice-note">Or upload a WAV file</label>
-              <input id="voice-note" name="voice_note" type="file" accept=".wav,audio/wav,audio/x-wav">
+              <div class="upload-row">
+                <label class="upload-label" for="voice-note">Or upload WAV</label>
+                <input id="voice-note" name="voice_note" type="file" accept=".wav,audio/wav,audio/x-wav">
+              </div>
             </div>
 
-            <label>
-              <span class="field-label">A little thought-starter (optional)</span>
-              <textarea
-                id="prompt-message"
-                name="prompt_message"
-                maxlength="320"
-                rows="3"
-                placeholder="What would you like to tell them?"
-              ></textarea>
-            </label>
-            <label class="checkbox-label">
-              <input name="follow_up_asked" type="checkbox" value="true">
-              <span>I asked them a follow-up question</span>
-            </label>
+            <div class="field-group">
+              <label>
+                <span class="field-label">Thought-starter <span class="label-optional">(optional)</span></span>
+                <textarea
+                  id="prompt-message"
+                  name="prompt_message"
+                  maxlength="320"
+                  rows="2"
+                  placeholder="What would you like to tell them?"
+                ></textarea>
+              </label>
+              <label class="checkbox-label">
+                <input name="follow_up_asked" type="checkbox" value="true">
+                <span>I asked them a follow-up question</span>
+              </label>
+            </div>
 
             <div class="field-row">
               <label>
@@ -104,19 +111,22 @@
                 </select>
               </label>
               <label>
-                <span class="field-label">Voice gender</span>
+                <span class="field-label">Voice</span>
                 <select name="speaker_gender">
-                  <option value="Female" selected>Feminine voice</option>
-                  <option value="Male">Masculine voice</option>
+                  <option value="Female" selected>Feminine</option>
+                  <option value="Male">Masculine</option>
                 </select>
               </label>
             </div>
-            <button id="submit-relay" class="button button-primary" type="submit">Prepare my message</button>
-            <p id="relay-status" class="status" role="status" aria-live="polite">
-              Choose a voice note and the person you want to reach.
-            </p>
-            <div id="relay-audio" class="relay-audio"></div>
-            <div id="share-link" class="share-link"></div>
+
+            <div class="relay-submit-area">
+              <button id="submit-relay" class="button button-primary" type="submit">Prepare my message</button>
+              <p id="relay-status" class="status" role="status" aria-live="polite">
+                Choose a voice note and the person you want to reach.
+              </p>
+              <div id="relay-audio" class="relay-audio"></div>
+              <div id="share-link" class="share-link"></div>
+            </div>
           </form>
         </section>
 
@@ -140,19 +150,19 @@
         </section>
 
         <section class="card prompts-card" aria-labelledby="prompts-title">
-          <div class="card-heading">
-            <span class="step-badge step-badge-gold">03</span>
-            <div>
-              <p class="eyebrow">CONVERSATION STARTERS</p>
-              <h2 id="prompts-title">A reason to reach out</h2>
+          <div class="card-heading card-heading-split">
+            <div class="card-heading-main">
+              <span class="step-badge step-badge-gold">03</span>
+              <div>
+                <p class="eyebrow">CONVERSATION STARTERS</p>
+                <h2 id="prompts-title">A reason to reach out</h2>
+              </div>
             </div>
+            <button id="shuffle-prompts" class="button-secondary shuffle-button" type="button">Shuffle</button>
           </div>
           <p class="muted">
-            Little everyday moments can make a lovely start to a conversation.
+            Little everyday moments to kick off a warm conversation.
           </p>
-          <div class="prompt-controls">
-            <button id="shuffle-prompts" class="button-secondary" type="button">Shuffle</button>
-          </div>
           <div id="ambient-prompts" class="ambient-prompts" aria-label="Simulated call prompts"></div>
           <p id="prompt-status" class="status" role="status" aria-live="polite"></p>
         </section>
