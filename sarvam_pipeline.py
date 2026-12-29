@@ -16,10 +16,64 @@ PROJECT_DIR = Path(__file__).resolve().parent
 ENV_PATH = PROJECT_DIR / ".env"
 RUNS_DIR = PROJECT_DIR / "data"
 MAX_STT_SECONDS = 30
-TTS_SPEAKERS = {
-    "Male": "shubh_hi_customer",
-    "Female": "aparna_hi_customer",
+TTS_LANGUAGE_CONFIG = {
+    "hi-IN": {
+        "model": "bulbul:v4-flash",
+        "Male": "shubh_hi_customer",
+        "Female": "aparna_hi_customer",
+    },
+    "ta-IN": {
+        "model": "bulbul:v3",
+        "Male": "ratan",
+        "Female": "ishita",
+    },
+    "te-IN": {
+        "model": "bulbul:v3",
+        "Male": "shubh",
+        "Female": "neha",
+    },
+    "kn-IN": {
+        "model": "bulbul:v3",
+        "Male": "shubh",
+        "Female": "neha",
+    },
+    "bn-IN": {
+        "model": "bulbul:v3",
+        "Male": "rehan",
+        "Female": "roopa",
+    },
+    "mr-IN": {
+        "model": "bulbul:v3",
+        "Male": "ratan",
+        "Female": "priya",
+    },
+    "gu-IN": {
+        "model": "bulbul:v3",
+        "Male": "ratan",
+        "Female": "priya",
+    },
+    "ml-IN": {
+        "model": "bulbul:v3",
+        "Male": "shubh",
+        "Female": "pooja",
+    },
+    "pa-IN": {
+        "model": "bulbul:v3",
+        "Male": "mani",
+        "Female": "roopa",
+    },
+    "od-IN": {
+        "model": "bulbul:v3",
+        "Male": "shubh",
+        "Female": "ritu",
+    },
+    "en-IN": {
+        "model": "bulbul:v4-flash",
+        "Male": "shubh_en_recovery",
+        "Female": "aparna_en_companion",
+    },
 }
+VOICE_CLONING_LANGUAGE_CODES = frozenset(TTS_LANGUAGE_CONFIG)
 WORD_PATTERN = re.compile(r"[\w]+(?:['’][\w]+)*", re.UNICODE)
 
 
@@ -37,6 +91,15 @@ def normalize_speaker_gender(value: str | None) -> str:
     if normalized in {"female", "f"}:
         return "Female"
     raise ValueError("speaker_gender must be Male or Female.")
+
+
+def validate_target_language(value: str) -> str:
+    if value not in TTS_LANGUAGE_CONFIG:
+        supported = ", ".join(TTS_LANGUAGE_CONFIG)
+        raise ValueError(
+            f"Unsupported target_language. Choose one of: {supported}."
+        )
+    return value
 
 
 def create_sarvam_client() -> SarvamAI:
@@ -190,14 +253,18 @@ def _synthesize_audio(
     speaker_gender: str,
     voice_cloning_config: tuple[bool, str | None] | None = None,
 ) -> tuple[bytes, dict[str, object]]:
-    speaker = TTS_SPEAKERS[speaker_gender]
+    target_language = validate_target_language(target_language)
+    speaker_gender = normalize_speaker_gender(speaker_gender)
+    voice_config = TTS_LANGUAGE_CONFIG[target_language]
+    model = voice_config["model"]
+    speaker = voice_config[speaker_gender]
     if voice_cloning_config is None:
         cloning_enabled, configured_voice_id = _voice_cloning_settings(speaker_gender)
     else:
         cloning_enabled, configured_voice_id = voice_cloning_config
     voice_info: dict[str, object] = {
         "tts_voice_type": "standard",
-        "tts_speaker": speaker,
+        "tts_model": model,
         "voice_cloning_enabled": cloning_enabled,
         "voice_cloning_voice_id_configured": bool(configured_voice_id),
         "voice_cloning_used": False,
@@ -208,6 +275,10 @@ def _synthesize_audio(
         voice_info["voice_cloning_fallback_reason"] = "disabled"
     elif not configured_voice_id:
         voice_info["voice_cloning_fallback_reason"] = "no_configured_voice_id"
+    elif target_language not in VOICE_CLONING_LANGUAGE_CODES:
+        voice_info["voice_cloning_fallback_reason"] = (
+            "target_language_not_supported_by_voice_cloning"
+        )
     else:
         voice_id, fallback_reason = _configured_clone_voice(
             client,
@@ -235,7 +306,6 @@ def _synthesize_audio(
                     )
                 voice_info["tts_voice_type"] = "cloned"
                 voice_info["tts_model"] = "instant-voice-cloning"
-                voice_info["tts_speaker"] = None
                 voice_info["voice_cloning_used"] = True
                 return (
                     base64.b64decode(cloned_speech.audio_b64, validate=True),
@@ -245,7 +315,7 @@ def _synthesize_audio(
     speech = client.text_to_speech.convert(
         text=text,
         language_code=target_language,
-        model="bulbul:v4-flash",
+        model=model,
         speaker=speaker,
         output_audio_codec="wav",
     )
@@ -264,10 +334,7 @@ def run_relay(
     voice_cloning_config: tuple[bool, str | None] | None = None,
 ) -> dict[str, str]:
     speaker_gender = normalize_speaker_gender(speaker_gender)
-    if target_language != "hi-IN":
-        raise ValueError(
-            "Gender-matched Bulbul v4 Flash voices are configured for Hindi only."
-        )
+    target_language = validate_target_language(target_language)
 
     input_duration, chunks = _wav_chunks(audio_bytes)
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
@@ -294,8 +361,7 @@ def run_relay(
         "translation_source_language_code": "auto",
         "translation_target_language_code": target_language,
         "translation_speaker_gender": speaker_gender,
-        "tts_model": "bulbul:v4-flash",
-        "tts_speaker": TTS_SPEAKERS[speaker_gender],
+        "tts_model": TTS_LANGUAGE_CONFIG[target_language]["model"],
         "tts_language_code": target_language,
         "output_audio_codec": "wav",
         "status": "running",

@@ -62,6 +62,7 @@ PHASE 4 — REPLY HOOK + WARMTH LEDGER (Day 3)
   Keep it buttons, NOT live audio.
 - Warmth Ledger: track interactions in data/ledger.json. Show depth signals
   (follow-up asked? reply received?) over raw counts. Simple visual, no "guilt streak."
+- Escalation nudge: track exchange count per contact; after 3+ relays with the same person, surface a "Want to call them?" prompt. The Warmth Ledger records last_live_call so it measures real calls, not messages.
 
 PHASE 5 — FEATURE 1 (Day 4, lightweight)
 - "Call prompts" as a small hardcoded/simulated feed of moments (book, receipt,
