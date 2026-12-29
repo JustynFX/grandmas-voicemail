@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import os
 import re
 import wave
 from datetime import datetime, timezone
@@ -102,10 +103,17 @@ def validate_target_language(value: str) -> str:
     return value
 
 
+def _get_setting(name: str) -> str | None:
+    env_value = os.getenv(name)
+    if env_value:
+        return env_value
+    return dotenv_values(ENV_PATH).get(name)
+
+
 def create_sarvam_client() -> SarvamAI:
-    api_key = dotenv_values(ENV_PATH).get("SARVAM_API_KEY")
+    api_key = _get_setting("SARVAM_API_KEY")
     if not api_key:
-        raise RuntimeError("SARVAM_API_KEY is missing from .env.")
+        raise RuntimeError("SARVAM_API_KEY is missing from environment and .env.")
     return SarvamAI(api_subscription_key=api_key)
 
 
@@ -196,10 +204,9 @@ def _stitch_transcripts(transcripts: list[str]) -> str:
 
 
 def _voice_cloning_settings(speaker_gender: str) -> tuple[bool, str | None]:
-    settings = dotenv_values(ENV_PATH)
-    enabled_value = settings.get("SARVAM_VOICE_CLONING_ENABLED") or ""
+    enabled_value = _get_setting("SARVAM_VOICE_CLONING_ENABLED") or ""
     enabled = enabled_value.strip().casefold() == "true"
-    configured_voice_id = settings.get(f"SARVAM_{speaker_gender.upper()}_VOICE_ID", "")
+    configured_voice_id = _get_setting(f"SARVAM_{speaker_gender.upper()}_VOICE_ID") or ""
     configured_voice_id = configured_voice_id.strip() if configured_voice_id else ""
     return enabled, configured_voice_id or None
 
