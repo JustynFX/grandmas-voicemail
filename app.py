@@ -2,15 +2,17 @@ import html
 import json
 import os
 import re
+import sys
 import tempfile
 import threading
+import traceback
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -302,7 +304,7 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.post("/api/relay")
+@app.post("/api/relay", response_model=None)
 def relay(
     voice_note: UploadFile = File(...),
     source_language: str = Form("hi-IN"),
@@ -312,41 +314,51 @@ def relay(
     contact_id: str | None = Form(default=None),
     follow_up_asked: bool = Form(default=False),
     prompt_message: str = Form(default="", max_length=320),
-) -> dict[str, object]:
-    normalized_contact_name = " ".join(contact_name.strip().split())
-    if not normalized_contact_name:
-        raise HTTPException(status_code=422, detail="contact_name cannot be blank.")
+) -> dict[str, object] | JSONResponse:
     try:
-        _validate_contact_selection(contact_id, normalized_contact_name)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    try:
-        normalized_gender = normalize_speaker_gender(speaker_gender)
-        normalized_target_language = validate_target_language(target_language)
-        result = run_relay(
-            voice_note.file.read(),
-            input_filename=voice_note.filename or "voice-note.wav",
-            source_language=source_language,
-            target_language=normalized_target_language,
-            speaker_gender=normalized_gender,
+        normalized_contact_name = " ".join(contact_name.strip().split())
+        if not normalized_contact_name:
+            raise HTTPException(status_code=422, detail="contact_name cannot be blank.")
+        try:
+            _validate_contact_selection(contact_id, normalized_contact_name)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        try:
+            normalized_gender = normalize_speaker_gender(speaker_gender)
+            normalized_target_language = validate_target_language(target_language)
+            result = run_relay(
+                voice_note.file.read(),
+                input_filename=voice_note.filename or "voice-note.wav",
+                source_language=source_language,
+                target_language=normalized_target_language,
+                speaker_gender=normalized_gender,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RelayProcessingError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        audio_url = result.get("audio_url")
+        if not isinstance(audio_url, str):
+            raise HTTPException(status_code=502, detail="Relay audio was not produced.")
+        result.update(
+            _record_relay(
+                normalized_contact_name,
+                follow_up_asked,
+                prompt_message,
+                audio_url,
+                selected_contact_id=contact_id,
+            )
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except RelayProcessingError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-    audio_url = result.get("audio_url")
-    if not isinstance(audio_url, str):
-        raise HTTPException(status_code=502, detail="Relay audio was not produced.")
-    result.update(
-        _record_relay(
-            normalized_contact_name,
-            follow_up_asked,
-            prompt_message,
-            audio_url,
-            selected_contact_id=contact_id,
+        return result
+    except HTTPException:
+        raise
+    except Exception as exc:
+        traceback.print_exc(file=sys.stderr)
+        print(f"ERROR in /api/relay: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+        return JSONResponse(
+            status_code=500,
+            content={"error": f"{type(exc).__name__}: {exc}"},
         )
-    )
-    return result
 
 
 @app.get("/api/audio/{filename}")

@@ -246,9 +246,18 @@ function initializeRecorder() {
 
 async function requestJson(url, options) {
   const response = await fetch(url, options);
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) {
+    const text = (await response.text()).trim();
+    throw new Error(
+      `Request failed (${response.status}): ${text || response.statusText || "Non-JSON response"}`,
+    );
+  }
   const result = await response.json();
   if (!response.ok) {
-    throw new Error(result.detail || `Request failed (${response.status}).`);
+    throw new Error(
+      result.detail || result.error || `Request failed (${response.status}).`,
+    );
   }
   return result;
 }
