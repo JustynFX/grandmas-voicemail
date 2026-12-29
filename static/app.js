@@ -426,7 +426,11 @@ async function loadLedger() {
   knownContacts = contacts;
   updateContactHint();
   if (contacts.length === 0 && entries.length === 0) {
-    ledgerContent.innerHTML = '<p class="empty-state">Your first little moment will live here.</p>';
+    ledgerContent.innerHTML =
+      '<div class="empty-state">' +
+      '<p class="empty-state-title">Your first moment will live here</p>' +
+      '<p class="empty-state-copy">Send a voice note to see replies, follow-ups, and real calls side by side.</p>' +
+      '</div>';
     return;
   }
 
