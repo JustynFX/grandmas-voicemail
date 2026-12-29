@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f3ea">
+    <meta name="referrer" content="no-referrer">
+    <title>A voice note for {{contact_name}}</title>
+    <link rel="icon" href="/favicon.ico" type="image/x-icon">
+    <link rel="icon" href="/static/logo.png" type="image/png">
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/share.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="Grandma's Voicemail home">
+        <img class="brand-mark" src="/static/logo.png" alt="" width="32" height="32">
+        <span>Grandma's Voicemail</span>
+      </a>
+      <span class="header-note">A little closer, even from far away</span>
+    </header>
+    <main class="recipient-page">
+      <p class="eyebrow">A LITTLE NOTE FOR YOU</p>
+      <h1>From someone thinking of you</h1>
+      <p class="muted">A voice note for {{contact_name}}.</p>
+      <audio class="recipient-audio" controls preload="metadata"
+        src="{{audio_url}}" aria-label="Shared voice note"></audio>
+      <section class="recipient-reply" aria-labelledby="reply-title">
+        <h2 id="reply-title">Send a little reply</h2>
+        {{reply_content}}
+      </section>
+      <p class="recipient-footer"><a href="/">Grandma's Voicemail</a></p>
+    </main>
+  </body>
+</html>

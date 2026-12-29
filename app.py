@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -36,6 +36,15 @@ ESCALATION_THRESHOLD = 3
 
 app = FastAPI(title="Grandma's Voicemail")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+def get_bind_port() -> int:
+    raw_port = os.getenv("PORT", "8000")
+    try:
+        port = int(raw_port)
+    except ValueError:
+        return 8000
+    return port if 1 <= port <= 65535 else 8000
 
 
 class ReplyRequest(BaseModel):
@@ -280,14 +289,17 @@ async def home() -> FileResponse:
     return FileResponse(TEMPLATES_DIR / "index.html")
 
 
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
-
-
 @app.get("/favicon.ico", include_in_schema=False)
-def favicon() -> Response:
-    return Response(status_code=204)
+async def favicon() -> FileResponse:
+    favicon_path = STATIC_DIR / "favicon.ico"
+    if not favicon_path.is_file():
+        raise HTTPException(status_code=404, detail="Favicon not found.")
+    return FileResponse(favicon_path, media_type="image/x-icon")
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
 
 
 @app.post("/api/relay")
@@ -375,31 +387,12 @@ def share_relay(interaction_id: str) -> HTMLResponse:
             'data-reply="tell_me_more">Tell me more</button>'
             '</div>'
         )
-    page = f"""<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="referrer" content="no-referrer">
-    <title>A voice note for {safe_name}</title>
-    <link rel="stylesheet" href="/static/style.css">
-    <script src="/static/share.js" defer></script>
-  </head>
-  <body>
-    <main class="recipient-page">
-      <p class="eyebrow">A LITTLE NOTE FOR YOU</p>
-      <h1>From someone thinking of you</h1>
-      <p class="muted">A voice note for {safe_name}.</p>
-      <audio class="recipient-audio" controls preload="metadata"
-        src="{safe_audio_url}" aria-label="Shared voice note"></audio>
-      <section class="recipient-reply" aria-labelledby="reply-title">
-        <h2 id="reply-title">Send a little reply</h2>
-        {reply_content}
-      </section>
-      <p class="recipient-footer"><a href="/">Grandma's Voicemail</a></p>
-    </main>
-  </body>
-</html>"""
+    page = (TEMPLATES_DIR / "share.html").read_text(encoding="utf-8")
+    page = (
+        page.replace("{{contact_name}}", safe_name)
+        .replace("{{audio_url}}", safe_audio_url)
+        .replace("{{reply_content}}", reply_content)
+    )
     return HTMLResponse(page)
 
 
@@ -429,4 +422,4 @@ def record_live_call(request: LiveCallRequest) -> dict[str, object]:
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=get_bind_port())
